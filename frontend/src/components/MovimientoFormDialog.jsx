@@ -7,6 +7,7 @@ import AddIcon from '@mui/icons-material/Add'
 import CloseIcon from '@mui/icons-material/Close'
 import dayjs from 'dayjs'
 import CampoFoto from './CampoFoto.jsx'
+import CampoNumeroEconomico from './CampoNumeroEconomico.jsx'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import FotosMultiples from './FotosMultiples.jsx'
 import GaleriaFotosExistentes from './GaleriaFotosExistentes.jsx'
@@ -295,12 +296,13 @@ export default function MovimientoFormDialog({ open, onClose, onSaved, movimient
                 <Typography variant="caption" color="text.secondary">Producto</Typography>
                 <Typography>{movimiento.descripcion}</Typography>
               </Stack>
-              <Stack direction="row" spacing={2}>
-                <TextField
-                  label="Número económico" fullWidth
+              <Stack direction="row" spacing={2} alignItems="flex-start">
+                <CampoNumeroEconomico
                   value={form.numero_economico}
                   onChange={(e) => setForm({ ...form, numero_economico: e.target.value })}
                   helperText="Editable — queda registrado en el historial de cambios."
+                  sku={movimiento.producto_sku || movimiento.codigo_sai_sku || ''}
+                  enVale excluirRowId={movimiento.row_id}
                 />
                 <TextField
                   label="Cantidad" required type="number" fullWidth
@@ -406,11 +408,13 @@ export default function MovimientoFormDialog({ open, onClose, onSaved, movimient
                     <Typography variant="caption" color="text.secondary">Producto</Typography>
                     <Typography>{movimiento.descripcion}</Typography>
                   </Stack>
-                  <Stack direction="row" spacing={2}>
-                    <TextField
-                      label="Número económico" fullWidth
+                  <Stack direction="row" spacing={2} alignItems="flex-start">
+                    <CampoNumeroEconomico
                       value={form.numero_economico}
                       onChange={(e) => setForm({ ...form, numero_economico: e.target.value })}
+                      sku={movimiento.producto_sku || movimiento.codigo_sai_sku || ''}
+                      enVale excluirRowId={movimiento.row_id}
+                      revisar={form.tipo_movimiento === 'SALIDA'}
                     />
                     <TextField
                       label="Cantidad" required type="number" fullWidth
@@ -456,11 +460,12 @@ export default function MovimientoFormDialog({ open, onClose, onSaved, movimient
                           </IconButton>
                         )}
                       </Stack>
-                      <Stack direction="row" spacing={2}>
-                        <TextField
-                          label="Número económico" fullWidth
+                      <Stack direction="row" spacing={2} alignItems="flex-start">
+                        <CampoNumeroEconomico
                           value={item.numero_economico}
                           onChange={(e) => actualizarItem(i, { numero_economico: e.target.value })}
+                          sku={item.producto?.codigo_sai_sku || ''}
+                          enVale revisar={form.tipo_movimiento === 'SALIDA'}
                         />
                         <TextField
                           label="Cantidad" required type="number" fullWidth

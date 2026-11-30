@@ -5,6 +5,7 @@ import {
 } from '@mui/material'
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 import CampoFoto from './CampoFoto.jsx'
+import CampoNumeroEconomico from './CampoNumeroEconomico.jsx'
 import { mensajeDeError } from '../api/client.js'
 import { crearProducto, actualizarProducto, subirFotoProducto, subirScanProducto } from '../api/productos.js'
 
@@ -137,10 +138,11 @@ export default function ProductoFormDialog({ open, onClose, onSaved, producto, c
               <MenuItem key={c.id} value={c.id}>{c.clase_familia}</MenuItem>
             ))}
           </TextField>
-          <Stack direction="row" spacing={2}>
-            <TextField
-              label="Número económico" fullWidth value={form.numero_economico}
+          <Stack direction="row" spacing={2} alignItems="flex-start">
+            <CampoNumeroEconomico
+              value={form.numero_economico}
               onChange={(e) => setForm({ ...form, numero_economico: e.target.value })}
+              sku={producto?.codigo_sai_sku || form.codigo_sai_sku}
             />
             <TextField
               label="Ubicación" fullWidth value={form.ubicacion}
