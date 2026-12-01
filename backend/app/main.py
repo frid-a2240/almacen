@@ -111,7 +111,15 @@ DIST = Path(__file__).resolve().parent.parent / "dist"
 # se copia a mano al servidor (ver README).
 DESCARGAS = Path(__file__).resolve().parent.parent / "descargas"
 DESCARGAS.mkdir(parents=True, exist_ok=True)
-app.mount(f"/{ALIAS}/descargas", StaticFiles(directory=DESCARGAS), name="descargas")
+# El APK lee version.json desde su WebView (origen http://localhost): sin
+# encabezados CORS el navegador bloquea la respuesta y el aviso de
+# actualización nunca sale. Solo aquí y no en toda `app`: /api ya trae su
+# propio CORSMiddleware y duplicar el encabezado también lo rompe.
+app.mount(
+    f"/{ALIAS}/descargas",
+    CORSMiddleware(StaticFiles(directory=DESCARGAS), allow_origins=settings.cors_origins_list, allow_methods=["GET"]),
+    name="descargas",
+)
 
 if DIST.exists():
     app.mount(f"/{ALIAS}/assets", StaticFiles(directory=DIST / "assets"), name="assets")
