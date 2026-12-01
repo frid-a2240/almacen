@@ -296,7 +296,7 @@ export default function MovimientoFormDialog({ open, onClose, onSaved, movimient
                 <Typography variant="caption" color="text.secondary">Producto</Typography>
                 <Typography>{movimiento.descripcion}</Typography>
               </Stack>
-              <Stack direction="row" spacing={2} alignItems="flex-start">
+              <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}>
                 <CampoNumeroEconomico
                   value={form.numero_economico}
                   onChange={(e) => setForm({ ...form, numero_economico: e.target.value })}
@@ -408,7 +408,7 @@ export default function MovimientoFormDialog({ open, onClose, onSaved, movimient
                     <Typography variant="caption" color="text.secondary">Producto</Typography>
                     <Typography>{movimiento.descripcion}</Typography>
                   </Stack>
-                  <Stack direction="row" spacing={2} alignItems="flex-start">
+                  <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}>
                     <CampoNumeroEconomico
                       value={form.numero_economico}
                       onChange={(e) => setForm({ ...form, numero_economico: e.target.value })}
@@ -443,7 +443,7 @@ export default function MovimientoFormDialog({ open, onClose, onSaved, movimient
                 <Stack spacing={1.5}>
                   {items.map((item, i) => (
                     <Stack key={i} spacing={1.5} sx={{ p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                      <Stack direction="row" spacing={1} alignItems="flex-start">
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
                         <Autocomplete
                           fullWidth
                           options={productos}
@@ -460,7 +460,7 @@ export default function MovimientoFormDialog({ open, onClose, onSaved, movimient
                           </IconButton>
                         )}
                       </Stack>
-                      <Stack direction="row" spacing={2} alignItems="flex-start">
+                      <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}>
                         <CampoNumeroEconomico
                           value={item.numero_economico}
                           onChange={(e) => actualizarItem(i, { numero_economico: e.target.value })}

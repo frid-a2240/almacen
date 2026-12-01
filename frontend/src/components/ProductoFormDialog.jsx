@@ -138,7 +138,7 @@ export default function ProductoFormDialog({ open, onClose, onSaved, producto, c
               <MenuItem key={c.id} value={c.id}>{c.clase_familia}</MenuItem>
             ))}
           </TextField>
-          <Stack direction="row" spacing={2} alignItems="flex-start">
+          <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}>
             <CampoNumeroEconomico
               value={form.numero_economico}
               onChange={(e) => setForm({ ...form, numero_economico: e.target.value })}

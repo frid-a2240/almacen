@@ -213,7 +213,7 @@ export default function IncidenciaHerramientaFormDialog({ open, onClose, onSaved
           <Stack spacing={1.5}>
             {items.map((item, i) => (
               <Stack key={i} spacing={1.5} sx={{ p: 1.5, border: '1px solid', borderColor: 'divider', borderRadius: 1 }}>
-                <Stack direction="row" spacing={1} alignItems="flex-start">
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
                   <Thumbnail src={item.foto_producto} shape="square" size={48} />
                   <Autocomplete
                     fullWidth

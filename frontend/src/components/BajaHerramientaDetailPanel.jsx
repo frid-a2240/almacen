@@ -104,7 +104,7 @@ export default function BajaHerramientaDetailPanel({ baja, onDelete, onClose, on
         </Typography>
         <Stack spacing={2}>
           {baja.fotos.map((foto) => (
-            <Stack key={foto.id} direction="row" spacing={2} alignItems="flex-start">
+            <Stack key={foto.id} direction="row" spacing={2} sx={{ alignItems: 'flex-start' }}>
               <Thumbnail src={foto.foto} shape="rounded" size={72} />
               <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                 <Typography fontSize={13}>{foto.descripcion || '—'}</Typography>

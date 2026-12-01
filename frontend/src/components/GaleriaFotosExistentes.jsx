@@ -56,7 +56,7 @@ export default function GaleriaFotosExistentes({ label = 'Fotos adicionales', fo
       <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 0.5 }}>
         {label}
       </Typography>
-      <Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 0.5, gap: 1, flexWrap: 'wrap' }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mt: 0.5, gap: 1, flexWrap: 'wrap' }}>
         {fotos.map((f) => (
           <Box key={f.id} sx={{ position: 'relative' }}>
             <Thumbnail src={f.foto} size={56} />
