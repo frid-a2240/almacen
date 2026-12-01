@@ -1,28 +1,45 @@
-import { useEffect, useState } from 'react'
-import { Avatar, Box, Chip, Dialog, IconButton, Stack, Typography } from '@mui/material'
-import { alpha } from '@mui/material/styles'
+import { Fragment, useEffect, useState } from 'react'
+import { Box, Dialog, IconButton, Stack, Typography } from '@mui/material'
 import CloseIcon from '@mui/icons-material/Close'
 import NfcIcon from '@mui/icons-material/Nfc'
-import BuildOutlinedIcon from '@mui/icons-material/BuildOutlined'
-import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined'
-import WarehouseOutlinedIcon from '@mui/icons-material/WarehouseOutlined'
 import { escucharEtiquetas, parsearEtiqueta } from '../utils/etiquetaNfc.js'
 import useEsMovil from '../hooks/useEsMovil.js'
 
-function iniciales(nombre) {
-  return nombre.split(/[\s,]+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase()
+// Colores fijos (no dependen del tema claro/oscuro de la app): la tarjeta
+// siempre se ve igual y con buen contraste, como en la presentación.
+// La letra de la app (Mont) solo trae un grosor: aquí se usa la del sistema
+// (Roboto en Android) para que los títulos salgan en negritas.
+const FUENTE = 'Roboto, "Segoe UI", Arial, sans-serif'
+
+const C = {
+  fondo: 'linear-gradient(160deg, #0B1F3A 0%, #12406E 100%)',
+  tarjeta: '#FFFFFF',
+  titulo: '#0B5CAB',
+  numero: '#0B5CAB',
+  numeroFondo: '#E3EEFA',
+  valor: '#14213D',
+  linea: '#E6EAF0',
+  asignada: { fondo: '#DCFCE7', texto: '#166534' },
+  almacen: { fondo: '#FEF3C7', texto: '#92400E' },
 }
 
-function Seccion({ icono, titulo, children }) {
+function Campo({ n, titulo, valor }) {
   return (
-    <Box sx={{ p: 2, borderRadius: 2, border: '1px solid', borderColor: 'divider', bgcolor: 'background.paper' }}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5, color: 'text.secondary' }}>
-        {icono}
-        <Typography variant="caption" sx={{ textTransform: 'uppercase', letterSpacing: 0.8, fontWeight: 600 }}>
-          {titulo}
-        </Typography>
+    <Box sx={{ textAlign: 'center', py: 1.75 }}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'center', mb: 0.5 }}>
+        <Box
+          sx={{
+            width: 24, height: 24, borderRadius: '50%', bgcolor: C.numeroFondo, color: C.numero,
+            fontSize: 13, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+          }}
+        >
+          {n}
+        </Box>
+        <Typography sx={{ fontFamily: FUENTE, color: C.titulo, fontWeight: 700, fontSize: 16 }}>{titulo}</Typography>
       </Stack>
-      {children}
+      <Typography sx={{ fontFamily: FUENTE, color: C.valor, fontSize: 19, fontWeight: 500, lineHeight: 1.35, wordBreak: 'break-word' }}>
+        {valor || '—'}
+      </Typography>
     </Box>
   )
 }
@@ -40,80 +57,72 @@ export default function LectorEtiquetaNfc() {
 
   if (!texto) return null
   const d = parsearEtiqueta(texto)
+  const estado = d.asignada ? C.asignada : C.almacen
+  const limpio = (v) => (v && v !== '-' ? v : null)
+
+  const campos = [
+    ['Herramienta', d.herramienta],
+    ['Número económico', d.numero_economico],
+    ['Nombre del empleado', d.asignada ? d.empleado : 'Sin asignar'],
+    ['Número de empleado', limpio(d.numero_empleado)],
+    ['Número de vale', limpio(d.numero_de_vale)],
+  ]
 
   return (
-    <Dialog open fullScreen={esMovil} fullWidth maxWidth="xs" onClose={() => setTexto(null)}>
-      <Box
-        sx={{
-          position: 'relative', px: 3, pt: 3, pb: 4, color: 'primary.contrastText',
-          background: (t) => `linear-gradient(135deg, ${t.palette.primary.dark || t.palette.primary.main}, ${t.palette.primary.main})`,
-        }}
-      >
-        <IconButton onClick={() => setTexto(null)} sx={{ position: 'absolute', top: 8, right: 8, zIndex: 1, color: 'inherit' }}>
+    <Dialog
+      open fullScreen={esMovil} fullWidth maxWidth="xs" onClose={() => setTexto(null)}
+      slotProps={{ paper: { sx: { background: C.fondo, color: '#FFFFFF', fontFamily: FUENTE } } }}
+    >
+      <Box sx={{ position: 'relative', px: 2.5, pt: 2.5, pb: 3, minHeight: '100%', boxSizing: 'border-box' }}>
+        <IconButton
+          onClick={() => setTexto(null)} aria-label="Cerrar"
+          sx={{ position: 'absolute', top: 10, right: 10, zIndex: 1, color: '#FFFFFF' }}
+        >
           <CloseIcon />
         </IconButton>
-        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', opacity: 0.85, mb: 2 }}>
+
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'center', mb: 2.5, mt: 0.5, opacity: 0.9 }}>
           <NfcIcon fontSize="small" />
-          <Typography variant="caption" sx={{ textTransform: 'uppercase', letterSpacing: 1, fontWeight: 600 }}>
+          <Typography sx={{ fontFamily: FUENTE, fontSize: 13, letterSpacing: 1.5, textTransform: 'uppercase', fontWeight: 600 }}>
             Etiqueta de herramienta
           </Typography>
         </Stack>
-        <Typography variant="h5" fontWeight={800} sx={{ lineHeight: 1.25, pr: 4 }}>
-          {d.herramienta || 'Herramienta'}
+
+        <Box
+          sx={{
+            bgcolor: C.tarjeta, borderRadius: 4, px: 2.5, py: 1,
+            boxShadow: '0 12px 32px rgba(0, 0, 0, 0.35)',
+          }}
+        >
+          {campos.map(([titulo, valor], i) => (
+            <Fragment key={titulo}>
+              {i > 0 && <Box sx={{ height: '1px', bgcolor: C.linea }} />}
+              <Campo n={i + 1} titulo={titulo} valor={valor} />
+            </Fragment>
+          ))}
+          {d.otros.map((o, i) => (
+            <Fragment key={`otro-${i}`}>
+              <Box sx={{ height: '1px', bgcolor: C.linea }} />
+              <Typography sx={{ fontFamily: FUENTE, color: C.valor, textAlign: 'center', py: 1.5, wordBreak: 'break-word' }}>{o}</Typography>
+            </Fragment>
+          ))}
+        </Box>
+
+        <Box sx={{ display: 'flex', justifyContent: 'center', mt: 2.5 }}>
+          <Box
+            sx={{
+              px: 2.5, py: 0.75, borderRadius: 999, bgcolor: estado.fondo, color: estado.texto,
+              fontWeight: 700, fontSize: 14, letterSpacing: 0.8,
+            }}
+          >
+            {d.asignada ? 'ASIGNADA' : 'EN ALMACÉN'}
+          </Box>
+        </Box>
+
+        <Typography sx={{ fontFamily: FUENTE, textAlign: 'center', fontSize: 12, opacity: 0.7, mt: 2 }}>
+          Datos grabados en la etiqueta · TOOL ID
         </Typography>
-        <Stack direction="row" spacing={1} sx={{ mt: 2, flexWrap: 'wrap', gap: 1 }}>
-          {d.numero_economico && (
-            <Chip
-              label={d.numero_economico}
-              sx={{
-                bgcolor: (t) => alpha(t.palette.common.white, 0.18), color: 'inherit',
-                fontWeight: 800, fontSize: 16, letterSpacing: 0.5, height: 34,
-              }}
-            />
-          )}
-          <Chip
-            label={d.asignada ? 'ASIGNADA' : 'EN ALMACÉN'}
-            sx={{ bgcolor: 'background.paper', color: d.asignada ? 'primary.main' : 'success.main', fontWeight: 800, height: 34 }}
-          />
-        </Stack>
       </Box>
-
-      <Stack spacing={2} sx={{ p: 2.5, mt: -2, bgcolor: 'background.default', borderRadius: '16px 16px 0 0', flexGrow: 1 }}>
-        {d.asignada ? (
-          <Seccion icono={<BuildOutlinedIcon fontSize="small" />} titulo="Responsable">
-            <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-              <Avatar sx={{ width: 52, height: 52, bgcolor: 'primary.main', fontWeight: 700 }}>{iniciales(d.empleado)}</Avatar>
-              <Box sx={{ minWidth: 0 }}>
-                <Typography fontWeight={700} fontSize={17} sx={{ wordBreak: 'break-word' }}>{d.empleado}</Typography>
-                {d.numero_empleado && d.numero_empleado !== '-' && (
-                  <Typography color="text.secondary">No. empleado {d.numero_empleado}</Typography>
-                )}
-              </Box>
-            </Stack>
-          </Seccion>
-        ) : (
-          <Seccion icono={<WarehouseOutlinedIcon fontSize="small" />} titulo="Responsable">
-            <Typography fontWeight={700} fontSize={17}>Sin asignar</Typography>
-            <Typography color="text.secondary">La herramienta está en el almacén.</Typography>
-          </Seccion>
-        )}
-
-        {d.numero_de_vale && d.numero_de_vale !== '-' && (
-          <Seccion icono={<ReceiptLongOutlinedIcon fontSize="small" />} titulo="Vale de resguardo">
-            <Typography fontWeight={800} fontSize={22}>No. {d.numero_de_vale}</Typography>
-          </Seccion>
-        )}
-
-        {!!d.otros.length && (
-          <Seccion icono={<NfcIcon fontSize="small" />} titulo="Otros datos">
-            {d.otros.map((o, i) => <Typography key={i} sx={{ wordBreak: 'break-word' }}>{o}</Typography>)}
-          </Seccion>
-        )}
-
-        <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center', pt: 1 }}>
-          Datos grabados en la etiqueta. El registro completo está en TOOL ID.
-        </Typography>
-      </Stack>
     </Dialog>
   )
 }
