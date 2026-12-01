@@ -10,6 +10,10 @@ import {
 // 'descargando' (con %) -> 'permiso' (hay que activar "instalar de esta
 // fuente" en Ajustes y regresar) -> 'listo' (ya se abrió el instalador de
 // Android, falta que la persona le dé "Actualizar" ahí).
+const pospuestas = {}
+const posponer = (version) => { pospuestas[version] = Date.now() + 60 * 60 * 1000 }
+const posponerHasta = (version) => pospuestas[version] || 0
+
 export default function ActualizacionDialog() {
   const [info, setInfo] = useState(null)
   const [estado, setEstado] = useState('disponible')
@@ -25,6 +29,20 @@ export default function ActualizacionDialog() {
       setError('No se pudo abrir el instalador.')
     }
   }
+
+  // Al abrir la app y cada vez que regresa al frente (Android casi nunca la
+  // cierra de verdad). "Ahora no" calla esa misma versión por una hora.
+  useEffect(() => {
+    const revisar = () => {
+      if (document.visibilityState !== 'visible') return
+      revisarActualizacion().then((resultado) => {
+        if (!resultado || posponerHasta(resultado.version) > Date.now()) return
+        setInfo((actual) => actual || resultado)
+      })
+    }
+    document.addEventListener('visibilitychange', revisar)
+    return () => document.removeEventListener('visibilitychange', revisar)
+  }, [])
 
   useEffect(() => {
     revisarActualizacion().then((resultado) => {
@@ -96,7 +114,7 @@ export default function ActualizacionDialog() {
       <DialogActions>
         {estado === 'disponible' && (
           <>
-            <Button onClick={() => setInfo(null)}>Ahora no</Button>
+            <Button onClick={() => { posponer(info.version); setInfo(null) }}>Ahora no</Button>
             <Button variant="contained" disableElevation onClick={actualizar}>Actualizar</Button>
           </>
         )}

@@ -16,7 +16,10 @@ const Actualizador = registerPlugin('Actualizador')
 const DESCARGAS_URL = API_URL.replace(/\/api\/?$/, '/descargas')
 
 const CLAVE_PENDIENTE = 'almacen_actualizacion_pendiente'
-const CLAVE_REVISADA = 'almacen_actualizacion_revisada'
+// Cada cuánto se vuelve a preguntar al servidor como máximo (la revisión se
+// repite cada vez que la app regresa al frente, ver ActualizacionDialog).
+const ESPERA_MS = 5 * 60 * 1000
+let ultimaRevision = { cuando: 0, resultado: null }
 
 function esMayor(a, b) {
   const pa = String(a).split('.').map(Number)
@@ -28,34 +31,31 @@ function esMayor(a, b) {
 }
 
 /**
- * Revisa si hay una APK más nueva que la instalada — una sola vez por
- * sesión de la app (sessionStorage), para no mandar la petición en cada
- * cambio de pantalla. Devuelve null si no hay nada nuevo o esto no corre en
- * el APK (en el dashboard web no aplica).
+ * Revisa si hay una APK más nueva que la instalada. Antes era una sola vez
+ * por sesión (sessionStorage), pero Android casi nunca mata la app al
+ * "cerrarla": si se revisaba antes de publicar la versión nueva, el aviso no
+ * salía nunca. Ahora se repite al volver a la app, como mucho cada 5
+ * minutos. Devuelve null si no hay nada nuevo o esto no corre en el APK (en
+ * el dashboard web no aplica).
  */
 export async function revisarActualizacion() {
   if (!esNativo) return null
+  if (Date.now() - ultimaRevision.cuando < ESPERA_MS) return ultimaRevision.resultado
+  const resultado = await consultarServidor()
+  ultimaRevision = { cuando: Date.now(), resultado }
+  return resultado
+}
 
-  const guardada = sessionStorage.getItem(CLAVE_REVISADA)
-  if (guardada) return guardada === 'null' ? null : JSON.parse(guardada)
-
+async function consultarServidor() {
   try {
     const [infoApp, respuesta] = await Promise.all([
       App.getInfo(),
       fetch(`${DESCARGAS_URL}/version.json?t=${Date.now()}`),
     ])
-    if (!respuesta.ok) {
-      sessionStorage.setItem(CLAVE_REVISADA, 'null')
-      return null
-    }
+    if (!respuesta.ok) return null
     const info = await respuesta.json()
-    if (!info.version || !esMayor(info.version, infoApp.version)) {
-      sessionStorage.setItem(CLAVE_REVISADA, 'null')
-      return null
-    }
-    const resultado = { ...info, url: `${DESCARGAS_URL}/${encodeURIComponent(info.archivo || 'AlmacenISP.apk')}` }
-    sessionStorage.setItem(CLAVE_REVISADA, JSON.stringify(resultado))
-    return resultado
+    if (!info.version || !esMayor(info.version, infoApp.version)) return null
+    return { ...info, url: `${DESCARGAS_URL}/${encodeURIComponent(info.archivo || 'AlmacenISP.apk')}` }
   } catch {
     // Sin conexión al servidor (p.ej. fuera del wifi de la empresa) — no es
     // error del usuario, simplemente no hay nada que avisar todavía.
