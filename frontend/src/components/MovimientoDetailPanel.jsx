@@ -1,12 +1,15 @@
-import { Box, Typography, IconButton, Stack } from '@mui/material'
+import { useState } from 'react'
+import { Box, Typography, IconButton, Stack, Tooltip } from '@mui/material'
 import HomeOutlinedIcon from '@mui/icons-material/HomeOutlined'
 import HowToRegOutlinedIcon from '@mui/icons-material/HowToRegOutlined'
 import BuildOutlinedIcon from '@mui/icons-material/BuildOutlined'
 import SwapHorizOutlinedIcon from '@mui/icons-material/SwapHorizOutlined'
+import NfcOutlinedIcon from '@mui/icons-material/NfcOutlined'
 import { useNavigate } from 'react-router-dom'
 import DetailPanel from './DetailPanel.jsx'
 import RelatedTable from './RelatedTable.jsx'
 import Thumbnail from './Thumbnail.jsx'
+import TextoNfcDialog from './TextoNfcDialog.jsx'
 import { formatoFecha, formatoFechaHora, formatoMoneda } from '../utils/formatters.js'
 
 const COLUMNAS_HISTORIAL = [
@@ -36,14 +39,23 @@ export default function MovimientoDetailPanel({
 }) {
   const navigate = useNavigate()
   const depto = departamentos.find((d) => d.departamento === m.departamento)
+  const [nfcAbierto, setNfcAbierto] = useState(false)
 
   return (
+    <>
     <DetailPanel
       title={m.descripcion}
       photo={m.foto_producto_snapshot || m.foto_vale_de_salida}
       onEdit={onEdit}
       onDelete={onDelete}
       onClose={onClose}
+      extraActions={
+        <Tooltip title="Texto para la etiqueta NFC">
+          <IconButton size="small" onClick={() => setNfcAbierto(true)} sx={{ color: 'text.secondary' }}>
+            <NfcOutlinedIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      }
       fields={[
         { label: 'Fecha Movimiento', value: formatoFecha(m.fecha_movimiento) },
         { label: 'Hora de inicio (generado)', value: formatoFechaHora(m.creado_en) },
@@ -123,5 +135,7 @@ export default function MovimientoDetailPanel({
         columns={COLUMNAS_HISTORIAL}
       />
     </DetailPanel>
+    <TextoNfcDialog open={nfcAbierto} onClose={() => setNfcAbierto(false)} movimiento={m} />
+    </>
   )
 }
