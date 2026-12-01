@@ -17,6 +17,7 @@ from app.services.folio import siguiente_folio
 from app.services.vale_pdf import generar_vale_pdf
 from app.services.numero_economico import conflicto, normalizar
 from app.services.resguardo import saldo_actual
+from app.services.situacion_herramienta import situacion_actual
 from app.services.historial_numero_economico import registrar_cambio, historial_de
 from app.deps_auth import usuario_actual, bloquear_solo_consulta
 
@@ -61,6 +62,14 @@ def reporte_salidas(db: Session = Depends(get_db)):
         .order_by(MovimientoResguardo.fecha_movimiento.desc())
         .all()
     )
+
+
+@router.get("/situacion-herramienta")
+def situacion_herramienta(numero: str, herramienta: str | None = None, db: Session = Depends(get_db)):
+    """Quién tiene HOY la herramienta de una etiqueta NFC (la etiqueta guarda
+    lo que se grabó en su momento y puede estar desactualizada). Va antes de
+    GET /{row_id} para que "situacion-herramienta" no se tome como un row_id."""
+    return situacion_actual(db, numero, herramienta)
 
 
 @router.get("/{row_id}", response_model=MovimientoOut)

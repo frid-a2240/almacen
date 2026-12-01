@@ -2,6 +2,8 @@ import client from './client.js'
 
 export const listarMovimientos = () => client.get('/movimientos/').then((r) => r.data)
 export const listarReporteSalidas = () => client.get('/movimientos/reporte-salidas').then((r) => r.data)
+export const situacionHerramienta = (numero, herramienta) =>
+  client.get('/movimientos/situacion-herramienta', { params: { numero, herramienta } }).then((r) => r.data)
 export const obtenerMovimiento = (rowId) => client.get(`/movimientos/${rowId}`).then((r) => r.data)
 export const obtenerValePdf = (rowId) =>
   client.get(`/movimientos/${rowId}/vale-pdf`, { responseType: 'arraybuffer' }).then((r) => r.data)
