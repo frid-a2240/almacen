@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Box, Typography } from '@mui/material'
+import { Alert, Dialog, DialogTitle, DialogContent, DialogActions, Button, Box, Typography } from '@mui/material'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 
 // Texto que se graba en la etiqueta NFC de la herramienta (diapositiva 7 de
@@ -17,31 +17,49 @@ export function textoNfc(m) {
 
 const CAPACIDAD_NTAG215 = 492 // bytes útiles para un registro de texto
 
-// En http (sin https) el navegador no deja usar navigator.clipboard: se copia
-// con el método viejo de seleccionar un texto oculto.
-function copiar(texto) {
-  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(texto)
+// En http (sin https, como en el servidor) el navegador no deja usar
+// navigator.clipboard: se copia con el método viejo de seleccionar un texto.
+// El texto oculto va DENTRO del diálogo: si se pone fuera, el diálogo le
+// quita el foco y en el celular no se copia nada. Regresa si sí se copió.
+async function copiar(texto, contenedor) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(texto)
+      return true
+    } catch {
+      // sigue con el método viejo
+    }
+  }
   const area = document.createElement('textarea')
   area.value = texto
+  area.setAttribute('readonly', '') // que no abra el teclado en el celular
   area.style.position = 'fixed'
+  area.style.top = '0'
   area.style.opacity = '0'
-  document.body.appendChild(area)
+  contenedor.appendChild(area)
+  area.focus()
   area.select()
-  document.execCommand('copy')
+  area.setSelectionRange(0, texto.length)
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  }
   area.remove()
-  return Promise.resolve()
+  return ok
 }
 
 export default function TextoNfcDialog({ open, onClose, movimiento }) {
-  const [copiado, setCopiado] = useState(false)
+  const [estado, setEstado] = useState('') // '' | 'copiado' | 'fallo'
   if (!movimiento) return null
   const texto = textoNfc(movimiento)
   const bytes = new TextEncoder().encode(texto).length
 
-  const alCopiar = async () => {
-    await copiar(texto)
-    setCopiado(true)
-    setTimeout(() => setCopiado(false), 2000)
+  const alCopiar = async (e) => {
+    const ok = await copiar(texto, e.currentTarget.closest('[role=dialog]') || document.body)
+    setEstado(ok ? 'copiado' : 'fallo')
+    if (ok) setTimeout(() => setEstado(''), 2000)
   }
 
   return (
@@ -60,6 +78,11 @@ export default function TextoNfcDialog({ open, onClose, movimiento }) {
         <Typography variant="caption" color={bytes > CAPACIDAD_NTAG215 ? 'error' : 'text.secondary'} sx={{ display: 'block', mt: 1 }}>
           {bytes} de {CAPACIDAD_NTAG215} bytes de una NTAG215
         </Typography>
+        {estado === 'fallo' && (
+          <Alert severity="warning" sx={{ mt: 2 }}>
+            No se pudo copiar solo. Mantén presionado el texto del cuadro y elige Copiar.
+          </Alert>
+        )}
         <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
           En NFC Tools: Escribir → Agregar un registro → Texto → pegar → OK → Escribir, y acercar la etiqueta.
         </Typography>
@@ -67,7 +90,7 @@ export default function TextoNfcDialog({ open, onClose, movimiento }) {
       <DialogActions>
         <Button onClick={onClose}>Cerrar</Button>
         <Button variant="contained" disableElevation startIcon={<ContentCopyIcon />} onClick={alCopiar}>
-          {copiado ? 'Copiado' : 'Copiar texto'}
+          {estado === 'copiado' ? 'Copiado' : 'Copiar texto'}
         </Button>
       </DialogActions>
     </Dialog>
