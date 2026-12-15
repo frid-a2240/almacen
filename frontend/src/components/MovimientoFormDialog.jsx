@@ -34,12 +34,13 @@ const ITEM_VACIO = {
   producto: null, cantidad: 1, numero_economico: '', numero_serie: '',
   fotoProducto: null, fotoNumeroSerie: null, fotosExtra: [],
 }
-const MAX_HERRAMIENTAS = 6
+// 6 por hoja del vale impreso; con más, sale en varias hojas (mismo folio).
+const MAX_HERRAMIENTAS = 18
 
 export default function MovimientoFormDialog({ open, onClose, onSaved, movimiento, empleados, productos }) {
   const [form, setForm] = useState(VACIO)
   const [empleadoSel, setEmpleadoSel] = useState(null)
-  // Un vale nuevo (SALIDA) puede llevar hasta 6 herramientas — cada una con
+  // Un vale nuevo (SALIDA) puede llevar hasta 18 herramientas — cada una con
   // su propio producto/cantidad/número económico/fotos; al editar o en
   // ENTRADA siempre es un solo elemento (items[0]).
   const [items, setItems] = useState([ITEM_VACIO])

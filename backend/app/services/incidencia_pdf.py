@@ -1,23 +1,25 @@
-"""Reporte de Incidencia de Herramienta (SGC-FORM-PAÑ-PAÑ-001): mismo
+"""Reporte de Incidencia de Herramienta (SGC-FORM-PAÑ-PAÑ-001 R1): mismo
 criterio que vale_pdf.py/baja_pdf.py — se escribe encima del PDF real de la
 plantilla (backend/app/templates/incidencia_herramienta.pdf) en vez de
 recrear el diseño a mano.
 
-Esa plantilla salió de exportar a PDF la hoja "BASE" del Excel oficial
-("Copy of SGC-FORM-PAÑ-PAÑ-001 - FORMATO INCIDENCIA HERRAMIENTA.xlsx") vía
-Excel/COM, cubriendo con blanco el folio de muestra ("No. 000001") — proceso
-hecho una sola vez, no en cada request (ver backend/_scratch_build_template.py,
-ya borrado tras usarlo).
+La plantilla salió de exportar a PDF, con Excel, la hoja "BASE PROT" del
+Excel oficial ("formatos/SGC-FORM-PAÑ-PAÑ-001 Formato de incidencia de
+Herramienta R1.xlsx"), con la celda del folio de muestra (G3:H3, "No.
+000001") vaciada antes de exportar. Se hace una sola vez, no en cada request.
 
-A diferencia de la baja, este formato es de una sola hoja y no trae ningún
-espacio para foto en el diseño original — la miniatura de cada herramienta
-(jalada del catálogo de Productos) se dibuja en el margen derecho, junto a
-su renglón de la tabla.
+El R1 trae 3 renglones de herramientas, 2 cuadros "IMAGEN DE LA HERRAMIENTA
+REPORTADA", unas 10 líneas para la descripción y la sección "Información
+de la resolución" (¿procede el cobro?, Recursos Humanos, Gerencia), que se
+llena a mano. Si hay más de 3 herramientas o la descripción no cabe, sale el
+MISMO formato otra vez (hoja 2, 3…), cada una con su encabezado, sus
+herramientas y sus fotos; las firmas y la resolución solo en la última.
 
-Coordenadas calibradas a mano contra la plantilla con pdfplumber (mismo
-método que vale_pdf.py/baja_pdf.py).
+Coordenadas medidas en la plantilla (pdfminer + render con pypdfium2);
+"top" es la distancia desde el borde de arriba de la hoja Carta, en puntos.
 """
 from datetime import date
+from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 
@@ -32,62 +34,51 @@ _PLANTILLA = Path(__file__).resolve().parent.parent / "templates" / "incidencia_
 _ANCHO_PAGINA, _ALTO_PAGINA = 612.0, 792.0
 _ROJO_FOLIO = HexColor("#C00000")
 
-# La plantilla real (título, tabla, casillas, firmas — todo el contenido)
-# deja bastante margen sin usar alrededor (medido con pdfplumber: el
-# contenido va de x=81.36 a x=560.10 y de y=94.68 a y=767.55 en la hoja
-# Carta), así que se ve chica al imprimir. _ESCALA agranda TODA la hoja ya
-# fusionada (plantilla + lo escrito encima) para que ocupe más espacio,
-# recentrada con márgenes parejos — mismo criterio que las copias del vale
-# (pypdf Transformation), pero aplicado a la hoja completa en vez de a una
-# copia repetida.
+# El contenido de la plantilla ocupa x=81.3..559.5 y top=94.5..766.0 de la
+# hoja Carta y se ve chico al imprimir: se agranda la hoja completa (plantilla
+# + lo escrito encima), recentrada con márgenes parejos.
 _ESCALA = 1.0938
 _ESCALA_TX = -44.82
 _ESCALA_TY = 1.26
 
-# Tabla de herramientas: 10 renglones fijos (los que trae la plantilla real),
-# medidos directo en ella.
-_FILA_1 = 254.9
-_ALTO_FILA = 13.06
-_MAX_FILAS = 10
-_TABLA_X0 = 81.8
-_TABLA_X1 = 512.6
-# Tope de la tabla completa (renglón 10) — de ahí para abajo empieza el
-# cuadro de "Descripción del evento". Si hay menos herramientas que
-# renglones, todo lo que sobra entre el último renglón usado y este tope se
-# tapa de blanco y se aprovecha para mostrar la foto más grande.
-_TABLA_FONDO = _FILA_1 + _MAX_FILAS * _ALTO_FILA
+# Tabla de herramientas: 3 renglones.
+_FILAS = (274.7, 288.6, 302.6)
+_ALTO_FILA = 13.95
+_COL_CANTIDAD_X = 102.0
+_COL_ECONOMICO_X = 154.7
+_COL_DESCRIPCION_X = 191.0
+_COL_DESCRIPCION_ANCHO = 146.0
+_COL_ESTADO_X = 381.0
+_COL_VALOR_X = 469.8
 
-# Columnas de la tabla (medidas en la plantilla).
-_COL_CANTIDAD_X = 102.9
-_COL_ECONOMICO_X = 150.5
-_COL_DESCRIPCION_X = 186.0
-_COL_ESTADO_X = 382.3
-_COL_VALOR_X = 469.5
-_COL_DESCRIPCION_ANCHO = 149.0
+# Cuadros "IMAGEN DE LA HERRAMIENTA REPORTADA": (x0, x1, top, bottom).
+_CUADROS_FOTO = ((148.5, 252.5, 316.5, 390.8), (329.2, 431.8, 316.5, 390.8))
+# Ancho de la tabla: con 3 fotos se reparten los cuadros en todo este espacio.
+_ZONA_FOTOS_X0, _ZONA_FOTOS_X1 = 82.2, 518.4
 
-# Miniatura de foto — por default, chica y en el margen derecho, junto a
-# cada renglón (el formato real no trae espacio para fotos, así que se
-# agrega ahí sin invadir la tabla oficial). Cuando sobra suficiente espacio
-# libre (pocas herramientas, ver _fotos_libres) se muestra más grande ahí en
-# vez de la miniatura de cada renglón.
-_FOTO_X = 516.0
-_FOTO_LADO = 11.5
-_ALTO_LIBRE_MINIMO = 35.0
-_FOTO_GRANDE_MAX_ALTO = 110.0
-_FOTO_GRANDE_MAX_ANCHO = 150.0
+# Firmas + "Información de la resolución" (debajo de la descripción): se
+# tapan en todas las hojas menos la última.
+_ZONA_FIRMAS_TOP, _ZONA_FIRMAS_BOTTOM = 523.0, 673.0
+_ZONA_FIRMAS_X0, _ZONA_FIRMAS_X1 = 79.0, 522.0
 
-# Casillas de "MARCAR EL TIPO DE INCIDENTE" — centro de cada cuadrito,
-# medido en la plantilla (imágenes del checkbox).
+# Casillas de "MARCAR EL TIPO DE INCIDENTE": centro de cada cuadrito.
 _CHECKS = {
-    "ROBO": (414.3, 183.8),
-    "EXTRAVIO": (414.3, 198.8),
-    "CAIDA AL MAR": (414.3, 213.8),
-    "NEGLIGENCIA": (414.3, 228.8),
-    "APLASTAMIENTO": (499.6, 183.8),
-    "CONATO DE INCENDIO": (499.6, 198.8),
-    "AUSENTISMO": (499.6, 213.8),
-    "ACCIDENTE": (499.6, 228.8),
+    "ROBO": (412.3, 195.3),
+    "EXTRAVIO": (412.3, 210.3),
+    "CAIDA AL MAR": (412.3, 233.3),
+    "NEGLIGENCIA": (412.3, 248.0),
+    "APLASTAMIENTO": (503.7, 196.3),
+    "CONATO DE INCENDIO": (502.7, 211.2),
+    "AUSENTISMO": (503.7, 233.7),
+    "ACCIDENTE": (503.7, 248.7),
 }
+
+# Descripción del evento: 10 renglones punteados.
+_DESC_PRIMERA_BASE = 416.8
+_DESC_INTERLINEA = 11.15
+_DESC_RENGLONES = 10
+_DESC_X = 84.5
+_DESC_ANCHO = 431.0
 
 
 def _y(top):
@@ -98,8 +89,16 @@ def _fecha_str(f):
     return f.strftime("%d/%m/%Y") if isinstance(f, date) else (f or "")
 
 
+def _cantidad_str(c):
+    if c is None:
+        return ""
+    if isinstance(c, Decimal) and c == c.to_integral_value():
+        return str(int(c))
+    return str(c)
+
+
 def _texto(c, x, top, texto, size=8, max_width=None, size_min=None, bold=False, center=False):
-    if not texto:
+    if texto in (None, ""):
         return
     fuente = "Helvetica-Bold" if bold else "Helvetica"
     texto = str(texto)
@@ -118,162 +117,210 @@ def _texto(c, x, top, texto, size=8, max_width=None, size_min=None, bold=False, 
 
 
 def _envolver(c, texto, size, max_width, fuente="Helvetica"):
-    palabras = (texto or "").split()
-    lineas, actual = [], ""
-    for palabra in palabras:
-        prueba = f"{actual} {palabra}".strip()
-        if c.stringWidth(prueba, fuente, size) <= max_width:
-            actual = prueba
-        else:
-            if actual:
-                lineas.append(actual)
-            actual = palabra
-    if actual:
+    lineas = []
+    for parrafo in (texto or "").splitlines() or [""]:
+        actual = ""
+        for palabra in parrafo.split():
+            prueba = f"{actual} {palabra}".strip()
+            if c.stringWidth(prueba, fuente, size) <= max_width:
+                actual = prueba
+            else:
+                if actual:
+                    lineas.append(actual)
+                actual = palabra
         lineas.append(actual)
+    while lineas and not lineas[-1]:
+        lineas.pop()
     return lineas
+
+
+def _texto_en_caja(c, x, top, bottom, texto, max_width, size=8, size_min=6):
+    """Una o dos líneas centradas verticalmente en una celda alta (puesto,
+    lugar y fecha del suceso)."""
+    if not texto:
+        return
+    if c.stringWidth(str(texto), "Helvetica", size) <= max_width:
+        _texto(c, x, (top + bottom) / 2 + 2.8, texto, size=size)
+        return
+    for tam in (7.0, 6.5, size_min):
+        lineas = _envolver(c, str(texto), tam, max_width)
+        if len(lineas) <= 2:
+            break
+    lineas = lineas[:2]
+    centro = (top + bottom) / 2
+    for i, linea in enumerate(lineas):
+        _texto(c, x, centro - 1 + i * (tam + 1), linea, size=tam, max_width=max_width)
 
 
 def _encabezado(c, incidencia):
     c.setFillColor(black)
-    _texto(c, 246.0, 138.1, _fecha_str(incidencia.fecha_reporte), size=8, max_width=91)
-    _texto(c, 246.0, 154.9, incidencia.hora_reporte, size=8, max_width=92)
-    _texto(c, 426.0, 154.5, incidencia.lugar_fecha_suceso, size=7.5, max_width=82, size_min=6)
+    _texto(c, 248.5, 139.5, _fecha_str(incidencia.fecha_reporte), size=8.5, max_width=90)
+    _texto(c, 248.5, 162.4, incidencia.hora_reporte, size=8.5, max_width=90)
+    _texto_en_caja(c, 423.5, 148.0, 170.8, incidencia.lugar_fecha_suceso, max_width=91)
 
     c.setFillColor(_ROJO_FOLIO)
-    _texto(c, 467.3, 138.9, f"No. {incidencia.folio}", size=9, bold=True, center=True, max_width=86, size_min=6.5)
+    _texto(c, 469.2, 140.0, f"No. {incidencia.folio}", size=10, bold=True, center=True, max_width=92, size_min=6.5)
 
     c.setFillColor(black)
-    _texto(c, 191.5, 172.2, incidencia.empleado_id, size=8, max_width=146)
-    _texto(c, 191.5, 187.1, incidencia.empleado_nombre, size=8, max_width=146, size_min=6)
-    _texto(c, 191.5, 202.0, incidencia.empleado_puesto, size=8, max_width=146, size_min=6)
-    _texto(c, 191.5, 216.9, incidencia.empleado_supervisor, size=8, max_width=146, size_min=6)
-    _texto(c, 191.5, 231.8, incidencia.empleado_departamento, size=8, max_width=146, size_min=6)
+    _texto(c, 190.5, 184.0, incidencia.empleado_id, size=8, max_width=148)
+    _texto(c, 190.5, 199.0, incidencia.empleado_nombre, size=8, max_width=148, size_min=6)
+    _texto_en_caja(c, 190.5, 203.2, 226.0, incidencia.empleado_puesto, max_width=148)
+    _texto(c, 190.5, 236.6, incidencia.empleado_supervisor, size=8, max_width=148, size_min=6)
+    _texto(c, 190.5, 251.3, incidencia.empleado_departamento, size=8, max_width=148, size_min=6)
 
     marcados = {t.strip().upper() for t in (incidencia.tipos_incidente or "").split(",") if t.strip()}
-    c.setFont("Helvetica-Bold", 8)
-    for tipo, (x, y) in _CHECKS.items():
+    c.setFont("Helvetica-Bold", 9)
+    for tipo, (x, centro) in _CHECKS.items():
         if tipo in marcados:
-            c.drawCentredString(x, _y(y), "X")
+            c.drawCentredString(x, _y(centro + 3.2), "X")
 
 
-def _fila_tabla(c, fila_top, item, foto_inline=True):
-    base = fila_top + 9.5
+def _fila_tabla(c, fila_top, item):
+    base = fila_top + 9.8
     c.setFillColor(black)
-    _texto(c, _COL_CANTIDAD_X, base, item.cantidad, size=8, center=True, max_width=40)
-    _texto(c, _COL_ECONOMICO_X, base, item.numero_economico, size=7.5, center=True, max_width=50, size_min=6)
-    _texto(c, _COL_DESCRIPCION_X, base, item.descripcion, size=7.5, max_width=_COL_DESCRIPCION_ANCHO, size_min=6)
-    _texto(c, _COL_ESTADO_X, base, item.estado_previo, size=7.5, center=True, max_width=84, size_min=6)
+    _texto(c, _COL_CANTIDAD_X, base, _cantidad_str(item.cantidad), size=8, center=True, max_width=36)
+    _texto(c, _COL_ECONOMICO_X, base, item.numero_economico, size=7.5, center=True, max_width=60, size_min=6)
+    _texto(c, _COL_DESCRIPCION_X, base, item.descripcion, size=7.5, max_width=_COL_DESCRIPCION_ANCHO, size_min=5.5)
+    _texto(c, _COL_ESTADO_X, base, item.estado_previo, size=7.5, center=True, max_width=74, size_min=6)
     if item.valor_aprox is not None:
-        _texto(c, _COL_VALOR_X, base, f"${item.valor_aprox:,.2f}", size=7.5, center=True, max_width=80, size_min=6)
-
-    if not foto_inline:
-        return
-    ruta = UPLOAD_ROOT / item.foto_producto if item.foto_producto else None
-    if ruta and ruta.is_file():
-        try:
-            relleno = (_ALTO_FILA - _FOTO_LADO) / 2
-            c.drawImage(
-                ImageReader(str(ruta)), _FOTO_X, _y(fila_top + relleno + _FOTO_LADO),
-                width=_FOTO_LADO, height=_FOTO_LADO,
-                preserveAspectRatio=True, anchor="c", mask="auto",
-            )
-        except Exception:
-            pass
+        _texto(c, _COL_VALOR_X, base, f"${item.valor_aprox:,.2f}", size=7.5, center=True, max_width=92, size_min=6)
 
 
-def _tapar_filas_sobrantes(c, desde_top):
-    """Cubre de blanco los renglones de la tabla que no se usaron (menos
-    herramientas que los 10 renglones fijos de la plantilla) — ese espacio
-    libre se aprovecha luego para mostrar la foto más grande (ver
-    _fotos_libres)."""
-    if desde_top >= _TABLA_FONDO:
-        return
+def _ruta_foto(item):
+    if not item.foto_producto:
+        return None
+    ruta = UPLOAD_ROOT / item.foto_producto
+    return ruta if ruta.is_file() else None
+
+
+def _foto_en_caja(c, ruta, etiqueta, x0, x1, top, bottom):
+    """Tapa el letrero de muestra del cuadro y pone la foto, con el número
+    económico abajo para saber de qué herramienta es."""
+    # Solo el interior: los bordes del cuadro miden ~0.6 pt de grueso.
+    lado, arriba_abajo = 0.8, 1.8
     c.setFillColor(white)
-    c.rect(_TABLA_X0, _y(_TABLA_FONDO), _TABLA_X1 - _TABLA_X0, _TABLA_FONDO - desde_top, fill=1, stroke=0)
-
-
-def _fotos_libres(c, items, top_libre, alto_libre):
-    """Con el espacio que dejaron los renglones sobrantes ya tapado, se
-    muestra ahí la foto de cada herramienta más grande (en vez de la
-    miniatura chica junto al renglón) — una junto a otra, centradas."""
-    con_foto = [it for it in items if it.foto_producto and (UPLOAD_ROOT / it.foto_producto).is_file()]
-    if not con_foto:
+    c.rect(x0 + lado, _y(bottom - arriba_abajo), x1 - x0 - 2 * lado, bottom - top - 2 * arriba_abajo, fill=1, stroke=0)
+    alto_etiqueta = 10 if etiqueta else 0
+    try:
+        c.drawImage(
+            ImageReader(str(ruta)), x0 + 3, _y(bottom - 3 - alto_etiqueta),
+            width=x1 - x0 - 6, height=bottom - top - 6 - alto_etiqueta,
+            preserveAspectRatio=True, anchor="c", mask="auto",
+        )
+    except Exception:
         return
-    n = len(con_foto)
-    alto = min(_FOTO_GRANDE_MAX_ALTO, alto_libre - 18)
-    if alto < 30:
-        return
-    espacio = 14
-    ancho_disponible = _TABLA_X1 - _TABLA_X0
-    ancho = min(_FOTO_GRANDE_MAX_ANCHO, (ancho_disponible - (n - 1) * espacio) / n)
-    ancho_total = ancho * n + espacio * (n - 1)
-    x0 = _TABLA_X0 + (ancho_disponible - ancho_total) / 2
-    top_imagen = top_libre + 8
-
-    for i, item in enumerate(con_foto):
-        x = x0 + i * (ancho + espacio)
-        ruta = UPLOAD_ROOT / item.foto_producto
-        try:
-            c.drawImage(
-                ImageReader(str(ruta)), x, _y(top_imagen + alto),
-                width=ancho, height=alto,
-                preserveAspectRatio=True, anchor="c", mask="auto",
-            )
-        except Exception:
-            continue
+    if etiqueta:
         c.setFillColor(black)
-        etiqueta = item.numero_economico or item.descripcion
-        _texto(c, x + ancho / 2, top_imagen + alto + 11, etiqueta, size=7.5, center=True, max_width=ancho, size_min=6)
+        _texto(c, (x0 + x1) / 2, bottom - 3.5, etiqueta, size=7, center=True, max_width=x1 - x0 - 6, size_min=5.5)
 
 
-def _descripcion_evento(c, incidencia):
-    if not incidencia.descripcion_evento:
+def _fotos(c, items):
+    """Fotos de las herramientas de ESTA hoja en el espacio de "Imagen de la
+    herramienta reportada". Con 1 o 2 fotos se usan los 2 cuadros del
+    formato; con 3 se redibujan 3 cuadros iguales en ese mismo espacio para
+    no dejar ninguna fuera."""
+    con_foto = [(ruta, item.numero_economico or "") for item in items if (ruta := _ruta_foto(item))]
+    if len(con_foto) <= len(_CUADROS_FOTO):
+        for (ruta, etiqueta), cuadro in zip(con_foto, _CUADROS_FOTO):
+            _foto_en_caja(c, ruta, etiqueta, *cuadro)
         return
+    top, bottom = _CUADROS_FOTO[0][2], _CUADROS_FOTO[0][3]
+    # Tapa los 2 cuadros de muestra y dibuja 3 del mismo alto, repartidos.
+    c.setFillColor(white)
+    # Sin tocar la línea de abajo de la tabla ni la de arriba de la descripción.
+    c.rect(_ZONA_FOTOS_X0, _y(bottom - 0.8), _ZONA_FOTOS_X1 - _ZONA_FOTOS_X0, bottom - top - 1.6, fill=1, stroke=0)
+    c.setStrokeColor(black)
+    c.setLineWidth(1.1)
+    c.line(_ZONA_FOTOS_X0, _y(top + 0.3), _ZONA_FOTOS_X1, _y(top + 0.3))  # fondo de la tabla
+    n = len(con_foto)
+    ancho, espacio = 104.0, 22.0
+    x = _ZONA_FOTOS_X0 + (_ZONA_FOTOS_X1 - _ZONA_FOTOS_X0 - (n * ancho + (n - 1) * espacio)) / 2
+    c.setStrokeColor(black)
+    c.setLineWidth(0.6)
+    for ruta, etiqueta in con_foto:
+        c.rect(x, _y(bottom), ancho, bottom - top, fill=0, stroke=1)
+        _foto_en_caja(c, ruta, etiqueta, x, x + ancho, top, bottom)
+        x += ancho + espacio
+
+
+def _descripcion_evento(c, texto, siguiente_hoja):
+    """Escribe lo que cabe en los renglones del formato y regresa lo que
+    sobró ("" si cupo todo), que sigue en la hoja siguiente — sin repetir lo
+    ya escrito."""
+    if not texto:
+        return ""
+    for tam in (8.0, 7.5, 7.0):
+        lineas = _envolver(c, texto, tam, _DESC_ANCHO)
+        if len(lineas) <= _DESC_RENGLONES:
+            break
+    resto = ""
+    if len(lineas) > _DESC_RENGLONES:
+        sobrantes = [l for l in lineas[_DESC_RENGLONES:] if l]
+        lineas = lineas[:_DESC_RENGLONES]
+        aviso = f" … (continúa en la hoja {siguiente_hoja})"
+        palabras, quitadas = lineas[-1].split(), []
+        while palabras and c.stringWidth(" ".join(palabras) + aviso, "Helvetica", tam) > _DESC_ANCHO:
+            quitadas.insert(0, palabras.pop())
+        lineas[-1] = " ".join(palabras) + aviso
+        resto = " ".join([" ".join(quitadas)] + sobrantes).strip()
     c.setFillColor(black)
-    lineas = _envolver(c, incidencia.descripcion_evento, 8, 425)
-    for i, linea in enumerate(lineas[:14]):
-        _texto(c, 83.3, 420 + 15.3 * i, linea, size=8)
+    for i, linea in enumerate(lineas):
+        _texto(c, _DESC_X, _DESC_PRIMERA_BASE + _DESC_INTERLINEA * i, linea, size=tam, max_width=_DESC_ANCHO)
+    return resto
+
+
+def _sin_firmas(c):
+    """En las hojas que no son la última: se tapan las firmas y la sección
+    de resolución (se firman una sola vez, en la última hoja)."""
+    c.setFillColor(white)
+    c.rect(_ZONA_FIRMAS_X0, _y(_ZONA_FIRMAS_BOTTOM), _ZONA_FIRMAS_X1 - _ZONA_FIRMAS_X0,
+           _ZONA_FIRMAS_BOTTOM - _ZONA_FIRMAS_TOP, fill=1, stroke=0)
+
+
+def _dibujar_hojas(c, incidencia, total):
+    """Una hoja del formato por cada 3 herramientas (más las que pida la
+    descripción si no cabe). Regresa cuántas hojas salieron."""
+    items = list(incidencia.items)
+    grupos = [items[i:i + len(_FILAS)] for i in range(0, len(items), len(_FILAS))] or [[]]
+    resto = incidencia.descripcion_evento or ""
+    hoja = 0
+    while hoja < len(grupos) or resto:
+        hoja += 1
+        grupo = grupos[hoja - 1] if hoja <= len(grupos) else []
+        _encabezado(c, incidencia)
+        for fila_top, item in zip(_FILAS, grupo):
+            _fila_tabla(c, fila_top, item)
+        _fotos(c, grupo)
+        if hoja > 1 and resto:
+            resto = "… " + resto
+        resto = _descripcion_evento(c, resto, hoja + 1)
+        if total and hoja < total:
+            _sin_firmas(c)
+        c.showPage()
+    return hoja
 
 
 def generar_incidencia_pdf(incidencia) -> bytes:
+    # Primera pasada solo para saber cuántas hojas son (las firmas van solo
+    # en la última).
+    total = _dibujar_hojas(canvas.Canvas(BytesIO(), pagesize=(_ANCHO_PAGINA, _ALTO_PAGINA)), incidencia, None)
+
     buffer_overlay = BytesIO()
-    c = canvas.Canvas(buffer_overlay, pagesize=(612, 792))
-    c.setFillColor(black)
-
-    _encabezado(c, incidencia)
-
-    items = incidencia.items[:_MAX_FILAS]
-    n = len(items)
-    fondo_usado = _FILA_1 + n * _ALTO_FILA
-    alto_libre = _TABLA_FONDO - fondo_usado
-    fotos_grandes = alto_libre >= _ALTO_LIBRE_MINIMO
-
-    for i, item in enumerate(items):
-        _fila_tabla(c, _FILA_1 + i * _ALTO_FILA, item, foto_inline=not fotos_grandes)
-
-    if n < _MAX_FILAS:
-        _tapar_filas_sobrantes(c, fondo_usado)
-    if fotos_grandes:
-        _fotos_libres(c, items, fondo_usado, alto_libre)
-
-    _descripcion_evento(c, incidencia)
-
-    c.showPage()
+    c = canvas.Canvas(buffer_overlay, pagesize=(_ANCHO_PAGINA, _ALTO_PAGINA))
+    _dibujar_hojas(c, incidencia, total)
     c.save()
     buffer_overlay.seek(0)
 
     overlay = PdfReader(buffer_overlay)
-    base = PdfReader(str(_PLANTILLA))
     writer = PdfWriter()
-
-    pagina = base.pages[0]
-    pagina.merge_page(overlay.pages[0])
-
-    # Agranda la hoja completa (plantilla + lo escrito encima) para
-    # aprovechar el margen de sobra — ver _ESCALA arriba.
-    hoja = writer.add_blank_page(width=_ANCHO_PAGINA, height=_ALTO_PAGINA)
-    transformacion = Transformation().scale(_ESCALA, _ESCALA).translate(_ESCALA_TX, _ESCALA_TY)
-    hoja.merge_transformed_page(pagina, transformacion)
+    for encima in overlay.pages:
+        # Plantilla nueva por hoja: merge_page modifica la página leída.
+        pagina = PdfReader(str(_PLANTILLA)).pages[0]
+        pagina.merge_page(encima)
+        # Agranda la hoja completa (plantilla + lo escrito encima) para
+        # aprovechar el margen de sobra — ver _ESCALA arriba.
+        hoja = writer.add_blank_page(width=_ANCHO_PAGINA, height=_ALTO_PAGINA)
+        hoja.merge_transformed_page(pagina, Transformation().scale(_ESCALA, _ESCALA).translate(_ESCALA_TX, _ESCALA_TY))
 
     salida = BytesIO()
     writer.write(salida)

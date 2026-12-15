@@ -96,4 +96,23 @@ class IncidenciaHerramientaItem(Base):
 
     @property
     def foto_producto(self):
+        """La foto tomada en el vale es de ESA pieza; la de la ficha del
+        producto es genérica (y muchas fichas no tienen)."""
+        from sqlalchemy.orm import object_session
+        from app.models.movimiento_resguardo import MovimientoResguardo as M
+
+        sesion = object_session(self)
+        if sesion is not None and self.numero_vale and self.producto_sku:
+            foto = (
+                sesion.query(M.foto_producto_snapshot)
+                .filter(
+                    M.numero_de_vale == self.numero_vale, M.producto_sku == self.producto_sku,
+                    M.foto_producto_snapshot.isnot(None),
+                )
+                .order_by(M.fecha_movimiento.desc())
+                .limit(1)
+                .scalar()
+            )
+            if foto:
+                return foto
         return self.producto_ref.foto_producto if self.producto_ref else None

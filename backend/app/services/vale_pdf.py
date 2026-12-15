@@ -29,7 +29,7 @@ from io import BytesIO
 from pathlib import Path
 
 from pypdf import PdfReader, PdfWriter
-from reportlab.lib.colors import black
+from reportlab.lib.colors import black, white
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
@@ -51,6 +51,16 @@ _DELTA_COPIA_2 = 394.784
 # (la altura real de cada renglón de la tabla).
 _FILA_1 = 138.2
 _ALTO_FILA = 17.04
+_FILAS_POR_HOJA = 6
+
+# Bloque de firmas de cada copia (Autorizado / Nombre y Firma de Entrega /
+# Recibido / Observaciones / Renovación), medido en la plantilla: de la línea
+# de abajo de la tabla a la línea de arriba de las notas, sin tocar los
+# bordes. Si el vale lleva más de 6 herramientas sale una hoja más por cada
+# 6, y este bloque se tapa en todas menos la última (se firma una sola vez).
+_FIRMAS_X0, _FIRMAS_X1 = 14.0, 593.8
+_FIRMAS_TOP, _FIRMAS_BOTTOM = 234.5, 334.6
+_FIRMAS_DELTA_COPIA_2 = 392.8
 
 # Mismo tipo de letra que usa la plantilla ("Mont Book") — el .otf original
 # tiene contornos PostScript que reportlab no soporta, así que se usa una
@@ -121,8 +131,8 @@ def _campos_copia(c, m, d):
     _texto(c, 116.3, 79.8 + d, m.get("departamento"), size=7.5, max_width=118)
     _texto(c, 323.5, 79.8 + d, m.get("jefe_inmediato"), size=7.5, max_width=263)
 
-    # Renglones de herramienta de la tabla — hasta 6 (lo que quepa en la
-    # plantilla), un vale puede llevar varias. _ALTO_FILA es la distancia
+    # Renglones de herramienta de la tabla — hasta 6 por hoja (lo que quepa
+    # en la plantilla; ver generar_vale_pdf para más de 6). _ALTO_FILA es la distancia
     # entre el centro de un renglón y el siguiente, medida directo en la
     # plantilla (17.04pt); las celdas de Cant y N° Económico son angostas,
     # así que necesitan max_width igual que las demás o un valor largo se
@@ -143,24 +153,41 @@ def _campos_copia(c, m, d):
     _texto(c, 160.4, 269.9 + d, m.get("nombre_usuario_entrega"), size=8, center=True, max_width=110, size_min=6)
 
 
+def _tapar_firmas(c):
+    c.setFillColor(white)
+    for delta in (0.0, _FIRMAS_DELTA_COPIA_2):
+        c.rect(_FIRMAS_X0, _y(_FIRMAS_BOTTOM + delta), _FIRMAS_X1 - _FIRMAS_X0, _FIRMAS_BOTTOM - _FIRMAS_TOP, fill=1, stroke=0)
+    c.setFillColor(black)
+
+
 def generar_vale_pdf(movimiento: dict) -> bytes:
+    """Una hoja (con sus 2 copias) por cada 6 herramientas, mismo folio en
+    todas; las firmas solo en la última."""
+    herramientas = list(movimiento.get("herramientas") or [])
+    grupos = [herramientas[i:i + _FILAS_POR_HOJA] for i in range(0, len(herramientas), _FILAS_POR_HOJA)] or [[]]
+
     buffer_overlay = BytesIO()
     c = canvas.Canvas(buffer_overlay, pagesize=(612, 792))
-    c.setFillColor(black)
-    _campos_copia(c, movimiento, _DELTA_COPIA_1)
-    _campos_copia(c, movimiento, _DELTA_COPIA_2)
+    for n, grupo in enumerate(grupos, start=1):
+        ultima = n == len(grupos)
+        hoja = {**movimiento, "herramientas": grupo}
+        if not ultima:
+            hoja["nombre_usuario_entrega"] = None
+            _tapar_firmas(c)
+        c.setFillColor(black)
+        _campos_copia(c, hoja, _DELTA_COPIA_1)
+        _campos_copia(c, hoja, _DELTA_COPIA_2)
+        c.showPage()
     c.save()
     buffer_overlay.seek(0)
 
     overlay = PdfReader(buffer_overlay)
-    base = PdfReader(str(_PLANTILLA))
     writer = PdfWriter()
-
-    pagina = base.pages[0]
-    pagina.merge_page(overlay.pages[0])
-    writer.add_page(pagina)
-    for extra in base.pages[1:]:
-        writer.add_page(extra)
+    for encima in overlay.pages:
+        # Plantilla nueva por hoja: merge_page modifica la página leída.
+        pagina = PdfReader(str(_PLANTILLA)).pages[0]
+        pagina.merge_page(encima)
+        writer.add_page(pagina)
 
     salida = BytesIO()
     writer.write(salida)

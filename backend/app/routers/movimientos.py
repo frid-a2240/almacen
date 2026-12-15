@@ -21,6 +21,10 @@ from app.services.situacion_herramienta import situacion_actual
 from app.services.historial_numero_economico import registrar_cambio, historial_de
 from app.deps_auth import usuario_actual, bloquear_solo_consulta
 
+# Herramientas por vale: 6 caben en cada hoja del vale impreso; con más, el
+# PDF sale en varias hojas con el mismo folio (ver vale_pdf.py).
+MAX_HERRAMIENTAS_VALE = 18
+
 router = APIRouter(prefix="/movimientos", tags=["Control de Resguardo"], dependencies=[Depends(usuario_actual)])
 
 
@@ -168,7 +172,7 @@ def _datos_vale(db: Session, mov: MovimientoResguardo) -> dict:
                 "numero_economico": h.numero_economico,
                 "descripcion": h.descripcion,
             }
-            for h in hermanos[:6]
+            for h in hermanos
         ],
     }, hermanos
 
@@ -279,12 +283,12 @@ def crear_salida_multiple(
     datos: SalidaMultipleCreate, db: Session = Depends(get_db),
     usuario: Usuario = Depends(usuario_actual), _=Depends(bloquear_solo_consulta),
 ):
-    """Un solo vale (un solo folio) con varias herramientas (1 a 6) — cada
+    """Un solo vale (un solo folio) con varias herramientas (hasta MAX_HERRAMIENTAS_VALE) — cada
     herramienta queda como su propio renglón en la base de datos (igual que
     siempre, para no romper el cálculo de stock ni los reportes), pero todos
     comparten el mismo numero_de_vale, así que /vale-pdf los imprime juntos."""
-    if not (1 <= len(datos.items) <= 6):
-        raise HTTPException(422, "Un vale debe tener entre 1 y 6 herramientas")
+    if not (1 <= len(datos.items) <= MAX_HERRAMIENTAS_VALE):
+        raise HTTPException(422, f"Un vale debe tener entre 1 y {MAX_HERRAMIENTAS_VALE} herramientas")
 
     empleado = db.get(Empleado, datos.id_numero_empleado)
     if not empleado:
