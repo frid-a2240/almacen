@@ -1,8 +1,7 @@
 from datetime import date
-from io import BytesIO
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -108,8 +107,8 @@ def incidencia_pdf(incidencia_id: int, db: Session = Depends(get_db), _=Depends(
     incidencia = _obtener(incidencia_id, db)
     contenido = generar_incidencia_pdf(incidencia)
     nombre_archivo = f"incidencia_{incidencia.folio}.pdf"
-    return StreamingResponse(
-        BytesIO(contenido),
+    return Response(
+        contenido,
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="{nombre_archivo}"'},
     )

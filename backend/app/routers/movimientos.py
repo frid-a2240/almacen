@@ -1,9 +1,8 @@
 import uuid
 from datetime import datetime
-from io import BytesIO
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -410,8 +409,8 @@ def vale_pdf(row_id: str, db: Session = Depends(get_db), _=Depends(bloquear_solo
     contenido = generar_vale_pdf(datos)
 
     nombre_archivo = f"vale_{mov.numero_de_vale or mov.row_id}.pdf"
-    return StreamingResponse(
-        BytesIO(contenido),
+    return Response(
+        contenido,
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="{nombre_archivo}"'},
     )

@@ -1,8 +1,7 @@
 from decimal import Decimal
-from io import BytesIO
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -133,8 +132,8 @@ def resguardo_excel(id_numero_empleado: str, db: Session = Depends(get_db)):
     )
 
     nombre_archivo = f"inventario_{id_numero_empleado}.xlsm"
-    return StreamingResponse(
-        BytesIO(contenido),
+    return Response(
+        contenido,
         media_type="application/vnd.ms-excel.sheet.macroEnabled.12",
         headers={"Content-Disposition": f'attachment; filename="{nombre_archivo}"'},
     )
@@ -177,8 +176,8 @@ def historico_excel(id_numero_empleado: str, db: Session = Depends(get_db)):
     )
 
     nombre_archivo = f"historico_{id_numero_empleado}.xlsx"
-    return StreamingResponse(
-        BytesIO(contenido),
+    return Response(
+        contenido,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{nombre_archivo}"'},
     )
@@ -199,8 +198,8 @@ def resguardo_pdf(id_numero_empleado: str, db: Session = Depends(get_db), _=Depe
     )
 
     nombre_archivo = f"resguardo_{id_numero_empleado}.pdf"
-    return StreamingResponse(
-        BytesIO(contenido),
+    return Response(
+        contenido,
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="{nombre_archivo}"'},
     )
@@ -247,8 +246,8 @@ def no_adeudo_pdf(
     )
 
     nombre_archivo = f"no_adeudo_{id_numero_empleado}.pdf"
-    return StreamingResponse(
-        BytesIO(contenido),
+    return Response(
+        contenido,
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="{nombre_archivo}"'},
     )

@@ -1,7 +1,6 @@
-from io import BytesIO
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response
 from sqlalchemy.orm import Session, joinedload
 
 from app.database import get_db
@@ -139,8 +138,8 @@ def baja_pdf(baja_id: int, db: Session = Depends(get_db), _=Depends(bloquear_sol
     baja = _obtener(baja_id, db)
     contenido = generar_baja_pdf(baja)
     nombre_archivo = f"baja_{baja.folio}.pdf"
-    return StreamingResponse(
-        BytesIO(contenido),
+    return Response(
+        contenido,
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="{nombre_archivo}"'},
     )

@@ -1,7 +1,6 @@
-from io import BytesIO
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session, joinedload
 
@@ -135,8 +134,8 @@ def asignados_excel(codigo_sai_sku: str, db: Session = Depends(get_db)):
     contenido = generar_asignados_excel(prod.descripcion, codigo_sai_sku, filas)
 
     nombre_archivo = f"asignados_{codigo_sai_sku}.xlsx"
-    return StreamingResponse(
-        BytesIO(contenido),
+    return Response(
+        contenido,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{nombre_archivo}"'},
     )
@@ -176,8 +175,8 @@ def historico_excel(codigo_sai_sku: str, db: Session = Depends(get_db)):
     contenido = generar_historico_producto_excel(prod.descripcion, codigo_sai_sku, prod.fecha_de_alta, filas)
 
     nombre_archivo = f"historico_{codigo_sai_sku}.xlsx"
-    return StreamingResponse(
-        BytesIO(contenido),
+    return Response(
+        contenido,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{nombre_archivo}"'},
     )
