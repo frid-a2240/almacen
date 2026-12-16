@@ -25,13 +25,18 @@ from io import BytesIO
 from pathlib import Path
 
 from PIL import Image, ImageOps
-
 from pypdf import PdfReader, PdfWriter, Transformation
+from reportlab import rl_config
 from reportlab.lib.colors import black, white, HexColor
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
+from app.config import settings
 from app.services.uploads import UPLOAD_ROOT
+
+# Fotos en binario dentro del PDF (por default reportlab las pasa a texto
+# ASCII85: más lento y ~25% más pesado).
+rl_config.useA85 = 0
 
 _PLANTILLA = Path(__file__).resolve().parent.parent / "templates" / "incidencia_herramienta.pdf"
 _ANCHO_PAGINA, _ALTO_PAGINA = 612.0, 792.0
@@ -202,19 +207,27 @@ def _ruta_foto(item):
 _FOTO_MAX_PX = 700
 
 
-@lru_cache(maxsize=64)
-def _foto_reducida(ruta: str, _modificada: float) -> bytes:
+def _foto_reducida(ruta: Path) -> Path:
+    """Copia reducida de la foto, guardada en disco junto a las miniaturas
+    (uploads_thumbs/impresion/...): se hace una sola vez por foto, las
+    siguientes impresiones ya la encuentran hecha."""
+    destino = Path(f"{Path(settings.UPLOAD_DIR)}_thumbs") / "impresion" / ruta.relative_to(UPLOAD_ROOT).with_suffix(".jpg")
+    if destino.is_file() and destino.stat().st_mtime >= ruta.stat().st_mtime:
+        return destino
     with Image.open(ruta) as im:
+        # Un JPEG se puede leer ya reducido (mucho más rápido que leerlo
+        # completo y luego achicarlo).
+        im.draft("RGB", (_FOTO_MAX_PX * 2, _FOTO_MAX_PX * 2))
         im = ImageOps.exif_transpose(im)  # la foto como se ve en la tablet, no girada
         im = im.convert("RGB")
         im.thumbnail((_FOTO_MAX_PX, _FOTO_MAX_PX))
-        salida = BytesIO()
-        im.save(salida, "JPEG", quality=82, optimize=True)
-    return salida.getvalue()
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        im.save(destino, "JPEG", quality=82, optimize=True)
+    return destino
 
 
 def _imagen(ruta):
-    return ImageReader(BytesIO(_foto_reducida(str(ruta), ruta.stat().st_mtime)))
+    return ImageReader(str(_foto_reducida(ruta)))
 
 
 def _foto_en_caja(c, ruta, etiqueta, x0, x1, top, bottom):
@@ -311,6 +324,7 @@ def _dibujar_hojas(c, incidencia, total):
     while hoja < len(grupos) or resto:
         hoja += 1
         grupo = grupos[hoja - 1] if hoja <= len(grupos) else []
+        _escalar(c)  # cada hoja nueva empieza sin transformación
         _encabezado(c, incidencia)
         for fila_top, item in zip(_FILAS, grupo):
             _fila_tabla(c, fila_top, item)
@@ -325,6 +339,28 @@ def _dibujar_hojas(c, incidencia, total):
     return hoja
 
 
+def _escalar(c):
+    """Agranda la hoja para aprovechar el margen de sobra (ver _ESCALA): lo
+    escrito encima se dibuja ya escalado, igual que la plantilla escalada,
+    así cada hoja se une una sola vez con la plantilla."""
+    c.translate(_ESCALA_TX, _ESCALA_TY)
+    c.scale(_ESCALA, _ESCALA)
+
+
+@lru_cache(maxsize=1)
+def _plantilla_escalada(_modificada: float) -> bytes:
+    """La plantilla ya agrandada, preparada una sola vez (leer sus miles de
+    líneas punteadas es lo más lento de todo el PDF)."""
+    writer = PdfWriter()
+    hoja = writer.add_blank_page(width=_ANCHO_PAGINA, height=_ALTO_PAGINA)
+    hoja.merge_transformed_page(
+        PdfReader(str(_PLANTILLA)).pages[0], Transformation().scale(_ESCALA, _ESCALA).translate(_ESCALA_TX, _ESCALA_TY),
+    )
+    salida = BytesIO()
+    writer.write(salida)
+    return salida.getvalue()
+
+
 def generar_incidencia_pdf(incidencia) -> bytes:
     # Primera pasada solo para saber cuántas hojas son (las firmas van solo
     # en la última).
@@ -337,15 +373,13 @@ def generar_incidencia_pdf(incidencia) -> bytes:
     buffer_overlay.seek(0)
 
     overlay = PdfReader(buffer_overlay)
+    plantilla = _plantilla_escalada(_PLANTILLA.stat().st_mtime)
     writer = PdfWriter()
     for encima in overlay.pages:
         # Plantilla nueva por hoja: merge_page modifica la página leída.
-        pagina = PdfReader(str(_PLANTILLA)).pages[0]
+        pagina = PdfReader(BytesIO(plantilla)).pages[0]
         pagina.merge_page(encima)
-        # Agranda la hoja completa (plantilla + lo escrito encima) para
-        # aprovechar el margen de sobra — ver _ESCALA arriba.
-        hoja = writer.add_blank_page(width=_ANCHO_PAGINA, height=_ALTO_PAGINA)
-        hoja.merge_transformed_page(pagina, Transformation().scale(_ESCALA, _ESCALA).translate(_ESCALA_TX, _ESCALA_TY))
+        writer.add_page(pagina)
 
     salida = BytesIO()
     writer.write(salida)
