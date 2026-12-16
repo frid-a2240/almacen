@@ -20,8 +20,11 @@ Coordenadas medidas en la plantilla (pdfminer + render con pypdfium2);
 """
 from datetime import date
 from decimal import Decimal
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
+
+from PIL import Image, ImageOps
 
 from pypdf import PdfReader, PdfWriter, Transformation
 from reportlab.lib.colors import black, white, HexColor
@@ -193,6 +196,27 @@ def _ruta_foto(item):
     return ruta if ruta.is_file() else None
 
 
+# Las fotos de los vales vienen de la cámara de la tablet (4-8 MB, miles de
+# pixeles): metidas tal cual el PDF pesaba decenas de MB y tardaba tanto que
+# no se alcanzaba a imprimir. Para un cuadro de ~1.5 pulgadas bastan 700 px.
+_FOTO_MAX_PX = 700
+
+
+@lru_cache(maxsize=64)
+def _foto_reducida(ruta: str, _modificada: float) -> bytes:
+    with Image.open(ruta) as im:
+        im = ImageOps.exif_transpose(im)  # la foto como se ve en la tablet, no girada
+        im = im.convert("RGB")
+        im.thumbnail((_FOTO_MAX_PX, _FOTO_MAX_PX))
+        salida = BytesIO()
+        im.save(salida, "JPEG", quality=82, optimize=True)
+    return salida.getvalue()
+
+
+def _imagen(ruta):
+    return ImageReader(BytesIO(_foto_reducida(str(ruta), ruta.stat().st_mtime)))
+
+
 def _foto_en_caja(c, ruta, etiqueta, x0, x1, top, bottom):
     """Tapa el letrero de muestra del cuadro y pone la foto, con el número
     económico abajo para saber de qué herramienta es."""
@@ -203,7 +227,7 @@ def _foto_en_caja(c, ruta, etiqueta, x0, x1, top, bottom):
     alto_etiqueta = 10 if etiqueta else 0
     try:
         c.drawImage(
-            ImageReader(str(ruta)), x0 + 3, _y(bottom - 3 - alto_etiqueta),
+            _imagen(ruta), x0 + 3, _y(bottom - 3 - alto_etiqueta),
             width=x1 - x0 - 6, height=bottom - top - 6 - alto_etiqueta,
             preserveAspectRatio=True, anchor="c", mask="auto",
         )
@@ -290,7 +314,8 @@ def _dibujar_hojas(c, incidencia, total):
         _encabezado(c, incidencia)
         for fila_top, item in zip(_FILAS, grupo):
             _fila_tabla(c, fila_top, item)
-        _fotos(c, grupo)
+        if total is not None:  # la pasada que solo cuenta hojas no carga fotos
+            _fotos(c, grupo)
         if hoja > 1 and resto:
             resto = "… " + resto
         resto = _descripcion_evento(c, resto, hoja + 1)
